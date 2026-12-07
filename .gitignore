@@ -1,0 +1,11 @@
+# Бинарники
+*.exe
+backend/backend
+backend/*.exe
+
+# Локальные базы и кэш
+*.db
+*.log
+
+
+.env
