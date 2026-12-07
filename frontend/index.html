@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Re:Earth Collab PoC</title>
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 720px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  }
+
+  h1 {
+    margin: 0 0 6px;
+    font-size: 22px;
+  }
+
+  .hint {
+    margin: 0 0 20px;
+    color: #94a3b8;
+    font-size: 14px;
+  }
+
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    color: #cbd5e1;
+  }
+
+  input {
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 14px;
+    border-radius: 8px;
+    border: 1px solid #475569;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-size: 15px;
+    outline: none;
+  }
+
+  input:focus { border-color: #38bdf8; }
+
+  button {
+    padding: 10px 18px;
+    border: none;
+    border-radius: 8px;
+    background: #38bdf8;
+    color: #082f49;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+
+  button:hover:not(:disabled) { background: #7dd3fc; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .toolbar .secondary {
+    background: #334155;
+    color: #e2e8f0;
+  }
+
+  .toolbar .secondary:hover:not(:disabled) { background: #475569; }
+
+  .error {
+    min-height: 20px;
+    margin-top: 12px;
+    color: #f87171;
+    font-size: 14px;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: #94a3b8;
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #64748b;
+    transition: background 0.2s ease;
+  }
+
+  .dot.connected { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+  .dot.connecting { background: #f59e0b; }
+  .dot.disconnected { background: #ef4444; }
+
+  .activity-bar {
+    height: 22px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fbbf24;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  .activity-bar.visible { opacity: 1; }
+
+  .presence {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    background: #0f172a;
+  }
+
+  .presence-title {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .users {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .users li {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    font-size: 13px;
+    color: #cbd5e1;
+  }
+
+  .users li.empty { color: #64748b; border-style: dashed; }
+
+  .chat {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    background: #0f172a;
+  }
+
+  .chat-title {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .chat-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: 150px;
+    margin: 0 0 10px;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .chat-messages li {
+    font-size: 14px;
+    color: #cbd5e1;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .chat-author {
+    margin-right: 6px;
+    font-weight: 600;
+    color: #38bdf8;
+  }
+
+  .chat-time {
+    margin-right: 6px;
+    font-size: 11px;
+    color: #64748b;
+  }
+
+  .chat-messages li.chat-empty {
+    color: #64748b;
+    font-style: italic;
+  }
+
+  .chat-form {
+    display: flex;
+    gap: 8px;
+  }
+
+  .chat-form input {
+    flex: 1;
+    margin-bottom: 0;
+  }
+
+  .chat-form button { flex: 0 0 auto; }
+
+  .field {
+    position: relative;
+    width: 100%;
+    height: 420px;
+    background:
+      linear-gradient(#1e293b, #1e293b) padding-box,
+      repeating-linear-gradient(0deg, #334155 0 1px, transparent 1px 40px),
+      repeating-linear-gradient(90deg, #334155 0 1px, transparent 1px 40px);
+    background-color: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .field::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(148, 163, 184, 0.12) 0 1px, transparent 1px 40px),
+      repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.12) 0 1px, transparent 1px 40px);
+    pointer-events: none;
+  }
+
+  .square {
+    position: absolute;
+    left: 40px;
+    top: 40px;
+    width: 64px;
+    height: 64px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #38bdf8, #0ea5e9);
+    border: 2px solid #bae6fd;
+    box-shadow: 0 8px 20px rgba(56, 189, 248, 0.35);
+    cursor: grab;
+    touch-action: none;
+    z-index: 1;
+  }
+
+  .square:active { cursor: grabbing; }
+
+  .square.locked {
+    background: linear-gradient(135deg, #ef4444, #b91c1c);
+    border-color: #fecaca;
+    box-shadow: 0 8px 20px rgba(239, 68, 68, 0.35);
+    opacity: 0.72;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .footnote {
+    margin: 14px 0 0;
+    color: #64748b;
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Re:Earth Collab PoC</h1>
+  <p class="hint">Логин: <code>test</code> / Пароль: <code>password</code></p>
+
+  <!-- LOGIN SCREEN -->
+  <section id="loginScreen" class="screen active">
+    <label for="username">Логин</label>
+    <input id="username" type="text" autocomplete="username" placeholder="test" />
+
+    <label for="password">Пароль</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="password" />
+
+    <button id="loginBtn" type="button">Войти</button>
+    <div id="loginError" class="error"></div>
+  </section>
+
+  <!-- MAIN SCREEN -->
+  <section id="mainScreen" class="screen">
+    <div class="toolbar">
+      <button id="connectBtn" type="button">Подключиться к комнате</button>
+      <button id="undoBtn" type="button" class="secondary">Undo</button>
+      <button id="redoBtn" type="button" class="secondary">Redo</button>
+      <span class="status">
+        <span id="statusDot" class="dot disconnected"></span>
+        <span id="statusText">отключено</span>
+      </span>
+    </div>
+
+    <div id="activityBar" class="activity-bar" aria-live="polite">
+      <span id="activityText"></span>
+    </div>
+
+    <div id="field" class="field">
+      <div id="square" class="square"></div>
+    </div>
+
+    <div class="presence">
+      <span class="presence-title">Активные пользователи</span>
+      <ul id="usersList" class="users"></ul>
+    </div>
+
+    <div class="chat">
+      <span class="chat-title">Чат</span>
+      <ul id="chatMessages" class="chat-messages">
+        <li class="chat-empty">Сообщений пока нет</li>
+      </ul>
+      <form id="chatForm" class="chat-form">
+        <input id="chatInput" type="text" maxlength="500" placeholder="Сообщение..." autocomplete="off" />
+        <button type="submit">Отправить</button>
+      </form>
+    </div>
+
+    <p class="footnote">Перетащите квадрат мышкой — позиция синхронизируется между клиентами комнаты <code>test</code>.</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var portParam = new URLSearchParams(window.location.search).get("port");
+  var port = portParam && /^\d+$/.test(portParam) ? portParam : "8080";
+  var LOGIN_URL = "http://localhost:" + port + "/login";
+  var WS_URL = "ws://localhost:" + port + "/ws";
+  var ROOM = "test";
+
+  var loginScreen = document.getElementById("loginScreen");
+  var mainScreen = document.getElementById("mainScreen");
+  var usernameInput = document.getElementById("username");
+  var passwordInput = document.getElementById("password");
+  var loginBtn = document.getElementById("loginBtn");
+  var loginError = document.getElementById("loginError");
+  var connectBtn = document.getElementById("connectBtn");
+  var undoBtn = document.getElementById("undoBtn");
+  var redoBtn = document.getElementById("redoBtn");
+  var statusDot = document.getElementById("statusDot");
+  var statusText = document.getElementById("statusText");
+  var field = document.getElementById("field");
+  var square = document.getElementById("square");
+  var usersList = document.getElementById("usersList");
+  var activityBar = document.getElementById("activityBar");
+  var activityText = document.getElementById("activityText");
+  var chatMessages = document.getElementById("chatMessages");
+  var chatForm = document.getElementById("chatForm");
+  var chatInput = document.getElementById("chatInput");
+
+  // JWT хранится в памяти (не в localStorage), как требуется.
+  var jwtToken = null;
+  var selfId = null;
+  var socket = null;
+
+  var dragging = false;
+  var dragOffsetX = 0;
+  var dragOffsetY = 0;
+  var pendingFrame = null;
+  var pendingPosition = null;
+
+  function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), Math.max(min, max));
+  }
+
+  function setStatus(state, text) {
+    statusDot.className = "dot " + state;
+    statusText.textContent = text;
+  }
+
+  function setSquarePosition(x, y) {
+    var maxX = field.clientWidth - square.offsetWidth;
+    var maxY = field.clientHeight - square.offsetHeight;
+    square.style.left = clamp(x, 0, maxX) + "px";
+    square.style.top = clamp(y, 0, maxY) + "px";
+  }
+
+  function renderUsers(users) {
+    usersList.textContent = "";
+
+    if (!users || users.length === 0) {
+      var empty = document.createElement("li");
+      empty.className = "empty";
+      empty.textContent = "нет подключённых";
+      usersList.appendChild(empty);
+      return;
+    }
+
+    users.forEach(function (id) {
+      var item = document.createElement("li");
+      item.textContent = id;
+      usersList.appendChild(item);
+    });
+  }
+
+  function setActivity(text) {
+    if (text) {
+      activityText.textContent = text;
+      activityBar.classList.add("visible");
+      return;
+    }
+
+    activityText.textContent = "";
+    activityBar.classList.remove("visible");
+  }
+
+  function formatTime(value) {
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return "";
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function appendChatMessage(message) {
+    var empty = chatMessages.querySelector(".chat-empty");
+    if (empty) chatMessages.removeChild(empty);
+
+    var item = document.createElement("li");
+
+    var author = document.createElement("span");
+    author.className = "chat-author";
+    author.textContent = message.author || "unknown";
+    item.appendChild(author);
+
+    var time = document.createElement("span");
+    time.className = "chat-time";
+    time.textContent = formatTime(message.time);
+    item.appendChild(time);
+
+    var text = document.createElement("span");
+    text.textContent = message.text || "";
+    item.appendChild(text);
+
+    chatMessages.appendChild(item);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
+  function renderHistory(messages) {
+    chatMessages.textContent = "";
+
+    if (!messages || messages.length === 0) {
+      var empty = document.createElement("li");
+      empty.className = "chat-empty";
+      empty.textContent = "Сообщений пока нет";
+      chatMessages.appendChild(empty);
+      return;
+    }
+
+    messages.forEach(appendChatMessage);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
+  // ---------- LOGIN ----------
+
+  async function login() {
+    loginError.textContent = "";
+    loginBtn.disabled = true;
+
+    try {
+      var response = await fetch(LOGIN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: usernameInput.value.trim(),
+          password: passwordInput.value
+        })
+      });
+
+      if (response.status !== 200) {
+        var message = "Не удалось войти (" + response.status + ")";
+        try {
+          var body = await response.json();
+          if (body && body.error) message = body.error;
+        } catch (_) { /* ignore */ }
+        loginError.textContent = message;
+        return;
+      }
+
+      var data = await response.json();
+      if (!data || !data.token) {
+        loginError.textContent = "Сервер не вернул токен";
+        return;
+      }
+
+      jwtToken = data.token;
+      loginScreen.classList.remove("active");
+      mainScreen.classList.add("active");
+    } catch (err) {
+      loginError.textContent = "Ошибка сети: " + err.message;
+    } finally {
+      loginBtn.disabled = false;
+    }
+  }
+
+  loginBtn.addEventListener("click", login);
+  passwordInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") login();
+  });
+
+  // ---------- WEBSOCKET ----------
+
+  function openSocket() {
+    if (!jwtToken) return;
+
+    if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+      socket.close();
+      return;
+    }
+
+    setStatus("connecting", "подключение...");
+
+    var url = WS_URL + "?room=" + encodeURIComponent(ROOM) + "&token=" + encodeURIComponent(jwtToken);
+    socket = new WebSocket(url);
+
+    socket.addEventListener("open", function () {
+      setStatus("connected", "подключено");
+      connectBtn.textContent = "Отключиться";
+    });
+
+    socket.addEventListener("close", function () {
+      selfId = null;
+      setStatus("disconnected", "отключено");
+      connectBtn.textContent = "Подключиться к комнате";
+      square.classList.remove("locked");
+      renderUsers([]);
+      setActivity("");
+    });
+
+    socket.addEventListener("error", function () {
+      setStatus("disconnected", "ошибка соединения");
+    });
+
+    socket.addEventListener("message", function (event) {
+      var data;
+      try {
+        data = JSON.parse(event.data);
+      } catch (_) {
+        return;
+      }
+
+      if (!data) return;
+
+      if (data.type === "identity") {
+        selfId = data.id || null;
+        return;
+      }
+
+      if (data.type === "presence") {
+        renderUsers(Array.isArray(data.users) ? data.users : []);
+        return;
+      }
+
+      if (data.type === "locked") {
+        var owner = data.owner || "";
+        if (owner && owner !== selfId) {
+          square.classList.add("locked");
+          dragging = false;
+          setActivity("Объект заблокирован: " + owner);
+        } else {
+          square.classList.remove("locked");
+        }
+        return;
+      }
+
+      if (data.type === "unlocked") {
+        square.classList.remove("locked");
+        if (!dragging) setActivity("");
+        return;
+      }
+
+      if (data.type === "history") {
+        renderHistory(Array.isArray(data.messages) ? data.messages : []);
+        return;
+      }
+
+      if (data.type === "chat") {
+        appendChatMessage(data);
+        return;
+      }
+
+      if (data.type === "moving") {
+        setActivity("Кто-то перемещает объект...");
+        return;
+      }
+
+      if (data.type === "stopped") {
+        setActivity("");
+        return;
+      }
+
+      if (data.type === "move" && typeof data.x === "number" && typeof data.y === "number") {
+        setSquarePosition(data.x, data.y);
+      }
+    });
+  }
+
+  connectBtn.addEventListener("click", openSocket);
+
+  undoBtn.addEventListener("click", function () {
+    sendEvent({ type: "undo" });
+  });
+
+  redoBtn.addEventListener("click", function () {
+    sendEvent({ type: "redo" });
+  });
+
+  function sendEvent(payload) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify(payload));
+    return true;
+  }
+
+  function sendMove(x, y) {
+    sendEvent({ type: "move", x: Math.round(x), y: Math.round(y) });
+  }
+
+  function sendMoveEnd(x, y) {
+    sendEvent({ type: "move_end", x: Math.round(x), y: Math.round(y) });
+  }
+
+  chatForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = chatInput.value.trim();
+    if (!text) return;
+
+    if (sendEvent({ type: "chat", text: text })) {
+      chatInput.value = "";
+    }
+  });
+
+  // ---------- DRAG & DROP ----------
+
+  square.addEventListener("pointerdown", function (e) {
+    var squareRect = square.getBoundingClientRect();
+    dragging = true;
+    dragOffsetX = e.clientX - squareRect.left;
+    dragOffsetY = e.clientY - squareRect.top;
+    square.setPointerCapture(e.pointerId);
+    sendEvent({ type: "lock" });
+    sendEvent({ type: "moving" });
+    e.preventDefault();
+  });
+
+  square.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+
+    var fieldRect = field.getBoundingClientRect();
+    var x = e.clientX - fieldRect.left - dragOffsetX;
+    var y = e.clientY - fieldRect.top - dragOffsetY;
+
+    setSquarePosition(x, y);
+
+    // Отправляем не чаще одного раза за кадр.
+    pendingPosition = { x: parseFloat(square.style.left), y: parseFloat(square.style.top) };
+    if (pendingFrame === null) {
+      pendingFrame = requestAnimationFrame(function () {
+        pendingFrame = null;
+        if (pendingPosition) sendMove(pendingPosition.x, pendingPosition.y);
+      });
+    }
+  });
+
+  function endDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    if (e && e.pointerId !== undefined && square.hasPointerCapture(e.pointerId)) {
+      square.releasePointerCapture(e.pointerId);
+    }
+    sendMoveEnd(parseFloat(square.style.left), parseFloat(square.style.top));
+    sendEvent({ type: "stopped" });
+    sendEvent({ type: "unlock" });
+  }
+
+  square.addEventListener("pointerup", endDrag);
+  square.addEventListener("pointercancel", endDrag);
+})();
+</script>
+</body>
+</html>
