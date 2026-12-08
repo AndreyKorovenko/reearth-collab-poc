@@ -621,6 +621,15 @@
 
       if (data.type === "move" && typeof data.x === "number" && typeof data.y === "number") {
         setSquarePosition(data.x, data.y);
+        return;
+      }
+
+      // Совместимость с плагином Re:Earth: camera -> позиция квадрата.
+      // lat/lng нормализуются в пиксели в пределах поля (lng->x, lat->y),
+      // иначе квадрат «улетает» в угол из-за несопоставимых систем координат.
+      if (data.type === "camera" && typeof data.lat === "number" && typeof data.lng === "number") {
+        var pos = geoToPixels(data.lat, data.lng);
+        setSquarePosition(pos.x, pos.y);
       }
     });
   }
@@ -641,12 +650,49 @@
     return true;
   }
 
+  // Размер рабочей области для квадрата (пиксели).
+  function fieldBounds() {
+    return {
+      maxX: Math.max(0, field.clientWidth - square.offsetWidth),
+      maxY: Math.max(0, field.clientHeight - square.offsetHeight)
+    };
+  }
+
+  // Пиксели поля -> географические координаты (обратное к geoToPixels).
+  // Нужно, чтобы плагин получал валидные lat/lng, а не значения в пикселях,
+  // и чтобы camera-сообщения туда-обратно не искажались.
+  function pixelsToGeo(x, y) {
+    var b = fieldBounds();
+    var lng = b.maxX > 0 ? (x / b.maxX) * 360 - 180 : 0;
+    var lat = b.maxY > 0 ? 90 - (y / b.maxY) * 180 : 0;
+    return { lat: lat, lng: lng };
+  }
+
+  // Географические координаты камеры -> пиксели в пределах поля.
+  // lng масштабируется в x, lat — в y (север сверху).
+  function geoToPixels(lat, lng) {
+    var b = fieldBounds();
+    return {
+      x: ((lng + 180) / 360) * b.maxX,
+      y: ((90 - lat) / 180) * b.maxY
+    };
+  }
+
+  // Плагин Re:Earth работает с типом "camera", поэтому дублируем позицию
+  // квадрата сообщением camera, пересчитывая пиксели в lat/lng.
+  function sendCamera(x, y) {
+    var geo = pixelsToGeo(x, y);
+    sendEvent({ type: "camera", lat: geo.lat, lng: geo.lng });
+  }
+
   function sendMove(x, y) {
     sendEvent({ type: "move", x: Math.round(x), y: Math.round(y) });
+    sendCamera(x, y);
   }
 
   function sendMoveEnd(x, y) {
     sendEvent({ type: "move_end", x: Math.round(x), y: Math.round(y) });
+    sendCamera(x, y);
   }
 
   chatForm.addEventListener("submit", function (e) {

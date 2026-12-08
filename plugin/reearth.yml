@@ -1,0 +1,14 @@
+id: collab-widget
+name: Collab Sync
+version: 1.0.0
+
+extensions:
+  - id: collab-widget
+    type: widget
+    name: Collab Sync
+    description: Synchronizes the camera position between users in a shared room.
+    widgetLayout:
+      defaultLocation:
+        zone: outer
+        section: left
+        area: top

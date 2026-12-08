@@ -132,6 +132,51 @@ The system is split into `backend` and `frontend` components.
 - При истечении таймаута блокировки и при отключении владельца событие `unlock` также публикуется в Redis.
 - Текущее ограничение PoC: undo-история остаётся локальной для каждого экземпляра.
 
+## Интеграция с Re:Earth Visualizer (выполнено)
+
+Раздел фиксирует фактический результат интеграции PoC с локальным экземпляром Re:Earth Visualizer. Интеграция выполнена и проверена вручную.
+
+### Архитектура
+
+- **Re:Earth Visualizer** запускается локально в связке Docker Desktop + WSL2:
+  - **Re:Earth API** — контейнер `reearth-visualizer-dev` (`air` собирает и запускает Go API), наружу публикуется как `8081:8080` (хост `8081` → контейнер `8080`).
+  - **Фронтенд** — Vite (`yarn start`) в WSL; слушает `0.0.0.0:3000` и доступен с Windows по `http://localhost:3000`.
+- **Go-сервер PoC** работает нативно на Windows на **8080** и не конфликтует с API Re:Earth (8081).
+- **Плагин Re:Earth** (`plugin/collab-widget.js` + `plugin/reearth.yml`, тип `widget`) исполняется в Plugin Playground; внутри iframe открывает собственный WebSocket к PoC: `ws://localhost:8080/ws?room=<room>&token=<jwt>` (токен получает через `POST /login` из iframe).
+- Поток данных: `Re:Earth UI (Vite :3000)` → `Re:Earth API (:8081)` → плагин → `WebSocket :8080` (PoC Hub/Rooms) ↔ `frontend/index.html`.
+
+Порт `8081` выбран потому, что `8080` уже занят PoC-сервером на Windows (Docker не может опубликовать занятый порт); фронтенд обращается к Re:Earth API по `http://localhost:8081`, а плагин — к PoC на `8080`.
+
+### Протоколы синхронизации
+
+- **Движение камеры ↔ позиция квадрата (`camera`/`move`)**:
+  - `index.html` при перетаскивании отправляет `move`/`move_end`, а также дублирует позицию как `camera`.
+  - Плагин при движении карты отправляет `{"type":"camera","lat":..,"lng":..}` и при получении выполняет `reearth.camera.flyTo`.
+  - `index.html` нормализует входящий `camera` (`lat`/`lng`) в пиксели рабочей области (масштабирование `lng→x`, `lat→y`) и обратно при отправке, поэтому квадрат не «улетает» в угол.
+- **Чат (`chat`)**: обе стороны отправляют `{"type":"chat","text":..}`; сервер дополняет сообщение автором и временем (UTC), рассылает всем участникам, возвращает историю (`history`) при подключении и сохраняет в MongoDB (`reearth_poc.messages`).
+- **Блокировка объекта (`lock`/`unlock` → `locked`/`unlocked`)**: `pointerdown` → `lock`, `pointerup`/`pointercancel` → `unlock`; сервер назначает владельца на комнату, рассылает `locked`/`unlocked`, игнорирует `move` от не-владельца и снимает блокировку при отключении владельца или по таймауту. Синхронизируется между Re:Earth и `index.html`.
+- Также в комнате транслируются `moving`/`stopped`, `presence` и результаты `undo`/`redo`.
+
+### Особенности запуска (порты 3000, 8080, 8081; netsh portproxy)
+
+- Порты: **Vite — 3000**, **PoC Go-сервер — 8080**, **Re:Earth API — 8081**.
+- Vite обязан слушать все интерфейсы: в `web/vite.config.ts` — `server: { host: true, port: 3000, strictPort: true }`.
+- Windows 10 не поддерживает `networkingMode=mirrored` в WSL2 (фактический режим — `nat`), поэтому `localhost` из Windows в WSL не пробрасывается. Доступ к Vite (:3000) организуется через `netsh` portproxy:
+  ```powershell
+  $ip = (wsl hostname -I).Trim().Split(' ')[0]
+  netsh interface portproxy add v4tov4 listenport=3000 listenaddress=127.0.0.1 connectport=3000 connectaddress=$ip
+  ```
+  IP WSL меняется после перезагрузки — команду нужно повторить. API Re:Earth (:8081) публикуется самим Docker и проброса не требует.
+- Порядок запуска: `cd server && make d-run` (или `docker compose --profile accounts up -d reearth-visualizer-dev`), затем `cd web && yarn start`; PoC-сервер — `cd backend && go run .` (:8080).
+- iframe плагина в Re:Earth работает в sandbox **без `allow-forms`**, поэтому нативная отправка формы блокируется (событие `submit` не возникает). В плагине это обойдено: кнопка «Отправить» имеет `type="button"`, а отправка вызывается по `click`/`Enter` (функция `submitChat`).
+
+### Ограничения
+
+- **Undo/Redo локальны** для каждого экземпляра сервера (не распределены между инстансами).
+- Модель синхронизации — базовая трансляция событий **без OT/CRDT**; конфликты произвольного параллельного редактирования не разрешаются (используется layer-level lock).
+- События `camera` между экземплярами сервера не публикуются в Redis (синхронизируются в пределах одного инстанса); `chat`/`move`/`lock` синхронизируются через Redis.
+- Авторизация и защита — на уровне PoC (JWT с секретом `my_secret_key`, без TLS), не для промышленной эксплуатации.
+
 ## Run & Test Rules (PoC Stage)
 
 ### Current State
@@ -141,6 +186,7 @@ The system is split into `backend` and `frontend` components.
 - Redis Pub/Sub broadcasting across server instances is implemented; chat, movement, and lock events are synchronized between instances.
 - The server port is configurable via `--port` (default `8080`) for running multiple instances.
 - Frontend client `frontend/index.html` can log in, connect to a room, and sync a draggable square; the backend port is configurable via `?port=`.
+- The Re:Earth plugin (`plugin/collab-widget.js` + `reearth.yml`) is integrated with a local Re:Earth Visualizer instance (camera/move, chat, lock/unlock); see «Интеграция с Re:Earth Visualizer (выполнено)».
 
 ### Run Flow
 - **MongoDB**: `mongod` must be running on `localhost:27017`.

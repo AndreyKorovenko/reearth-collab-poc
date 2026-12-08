@@ -797,6 +797,20 @@ func serveWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func pingHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("pong"))
+}
+
 func main() {
 	port := flag.Int("port", 8080, "HTTP port to listen on")
 	flag.Parse()
@@ -818,6 +832,7 @@ func main() {
 	go hub.StartLockReaper(time.Second)
 
 	http.HandleFunc("/login", loginHandler)
+	http.HandleFunc("/api/ping", pingHandler)
 	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		serveWS(hub, w, r)
 	})
