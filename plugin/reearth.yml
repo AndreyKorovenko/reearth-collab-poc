@@ -12,3 +12,33 @@ extensions:
         zone: outer
         section: left
         area: top
+    schema:
+      groups:
+        - id: default
+          title: General
+          fields:
+            - id: serverPort
+              type: number
+              title: Legacy Server Port
+              description: 'Single-server fallback used only when the "Servers" list is empty (default 8080).'
+              defaultValue: 8080
+            - id: room
+              type: string
+              title: Default Room
+              defaultValue: test
+        - id: servers
+          title: Servers
+          list: true
+          representativeField: port
+          fields:
+            - id: port
+              type: number
+              title: Port
+            - id: room
+              type: string
+              title: Room
+              defaultValue: test
+            - id: relay
+              type: bool
+              title: Relay inbound camera to other servers
+              defaultValue: false
